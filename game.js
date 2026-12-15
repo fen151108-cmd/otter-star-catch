@@ -16,7 +16,7 @@ const phases = [
 const records = ['otter.lake.best', 'otter.lake.rebound.best'];
 const best = [0, 0];
 const friend = byId('friend');
-const arcTime = 1.05;
+const relayPoints = 30;
 // A bounce needs a clear landing window before the next catch.
 const lakeWaves = [
   [2.05, 'ring'],
@@ -46,7 +46,7 @@ const lakeWaves = [
   [29.55, 'gold'],
 ];
 let level = 1;
-let demoStart = 0;
+let demo;
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
 let height, playerSize, catchLine;
 let screen = 'home';
@@ -118,7 +118,7 @@ byId('audio').onclick = () => {
 
 function show(next) {
   screen = lake.dataset.screen = next;
-  if (next === 'intro') demoStart = performance.now() / 1000;
+  if (next === 'intro') resetDemo();
   if (next === 'home' || next === 'intro') {
     level = next === 'home' ? 1 : 2;
     lake.dataset.level = String(level);
@@ -142,6 +142,7 @@ function start() {
     last: performance.now(),
     next: 0,
     rebounds: 0,
+    relays: 0,
     revealAt: null,
     x: width / 2,
     target: width / 2,
@@ -187,6 +188,9 @@ function finish() {
   byId('caught').textContent = game.caught;
   byId('chain').textContent = game.longest;
   const won = level === 2 && game.rebounds >= 3;
+  byId('relayResult').hidden = game.relays === 0;
+  byId('relayResult').textContent =
+    '愛心接力 ' + game.relays + ' 次　+' + game.relays * relayPoints + ' 分';
   friend.hidden = !won;
   byId('portrait').hidden = won;
   byId('extra').textContent = level === 2 ? game.rebounds + ' 顆' : '+' + game.extra;
@@ -215,17 +219,26 @@ window.addEventListener('pagehide', pause);
 
 function steer(event) {
   const box = lake.getBoundingClientRect();
-  game.target = clamp(((event.clientX - box.left) * width) / box.width, 47, width - 47);
+  const x = clamp(((event.clientX - box.left) * width) / box.width, 47, width - 47);
+  if (screen === 'intro') {
+    if (!demo.manual || (event.type === 'pointerdown' && !['fall', 'arc'].includes(demo.phase)))
+      resetDemo(true);
+    demo.target = clamp(x, 70, 320);
+    return;
+  }
+  game.target = x;
   game.moved = true;
 }
 lake.addEventListener('pointerdown', (event) => {
-  if (screen !== 'playing' || !event.isPrimary || event.target.closest('button')) return;
+  if (!event.isPrimary || event.target.closest('button')) return;
+  if (screen === 'intro' && event.target.closest('#practice')) unlock();
+  else if (screen !== 'playing') return;
   pointer = event.pointerId;
   lake.setPointerCapture(pointer);
   steer(event);
 });
 lake.addEventListener('pointermove', (event) => {
-  if (screen === 'playing' && event.pointerId === pointer) steer(event);
+  if (event.pointerId === pointer) steer(event);
 });
 lake.addEventListener('lostpointercapture', (event) => {
   if (event.pointerId === pointer) pointer = null;
@@ -259,13 +272,17 @@ function updateHud() {
   moonStars.forEach((star, index) => star.classList.toggle('lit', index < game.charge));
   const tip = byId('swipe');
   let hint = '';
+  const relay = game.drops.find((drop) => drop.heart && !drop.resolved);
+  tip.classList.toggle('relay', Boolean(relay));
   if (level === 2) {
-    if (game.elapsed < 3.5) hint = '讓它落水，滑到光圈等它！';
+    if (relay?.heart.taken) hint = '接住彈跳星，再加 30 分！';
+    else if (relay && !(relay.arc > 0.66)) hint = '先接粉紅愛心，再滑向藍圈';
+    else if (game.elapsed < 3.5) hint = '等它落水，滑到藍圈接！';
     else if (game.revealAt !== null && game.elapsed - game.revealAt < 2.5)
-      hint = '三盞燈亮了！看看對岸';
+      hint = '三盞燈亮了！愛心接力開始';
     else if (boost) hint = '月光下接彈跳星，得 4 倍分';
     else if (game.rebounds < 3) hint = '彈跳星　' + game.rebounds + ' / 3';
-    else hint = '已過關　繼續挑戰最高分';
+    else hint = '愛心接力　' + game.relays + ' 次';
   } else if (!game.moved && game.elapsed < 3) hint = '‹　左右滑動　›';
   else if (game.elapsed >= 3 && game.elapsed < 7) hint = '集滿 3 顆藍星，雙倍得分 5 秒';
   else if (game.elapsed >= 10 && game.elapsed < 14) hint = '二選一：金星衝分，藍星集月光';
@@ -365,14 +382,16 @@ function resolve(drop, item) {
     const base = blue ? 5 : 10 + Math.min(game.combo - 1, 5) * 2;
     const rebounded = drop.arc !== undefined;
     const multiplier = (game.elapsed < game.doubleUntil ? 2 : 1) * (rebounded ? 2 : 1);
-    const extra = base * (multiplier - 1);
+    const relay = rebounded && drop.heart?.taken;
+    const extra = base * (multiplier - 1) + (relay ? relayPoints : 0);
     game.score += base + extra;
     game.extra += extra;
     label = '+' + (base + extra);
     game.bounce = 0.26;
     if (rebounded) {
       game.rebounds++;
-      label = '×' + multiplier + '  +' + (base + extra);
+      label = '×' + multiplier + '  +' + base * multiplier;
+      if (relay) game.relays++;
       if (game.rebounds === 3) game.revealAt = game.elapsed;
     }
     if (blue) game.charge++;
@@ -381,6 +400,8 @@ function resolve(drop, item) {
       game.doubleUntil = game.elapsed + 5;
       label = '月光 ×2';
       notes([659, 880, 1047, 1319, 1568], 0.32);
+    } else if (relay) {
+      notes([880, 1109, 1319, 1760], 0.22);
     } else if (rebounded) {
       notes(game.rebounds === 3 ? [523, 659, 784, 1047, 1319, 1568] : [784, 1047, 1568], 0.25);
     } else if (blue) {
@@ -394,6 +415,7 @@ function resolve(drop, item) {
       x: item?.x ?? game.x,
       good: item && !hitCloud,
       blue: item?.kind === 'blue',
+      relay: Boolean(drop.heart?.taken && item),
       age: 0,
       label,
     });
@@ -408,11 +430,27 @@ function arcY(t, surface) {
 }
 
 function advanceArc(drop, dt) {
-  drop.arc = Math.min(1, drop.arc + dt / arcTime);
+  drop.arc = Math.min(1, drop.arc + dt / (drop.heart ? 1.25 : 1.05));
   const item = drop.variants[0];
   item.x = item.end + (drop.destination - item.end) * drop.arc;
+  const heart = drop.heart;
+  if (
+    heart &&
+    !heart.taken &&
+    drop.arc >= 0.32 &&
+    drop.arc <= 0.66 &&
+    Math.abs(game.x - heart.x) < playerSize * 0.45
+  ) {
+    heart.taken = true;
+    heart.caughtAt = game.elapsed;
+    notes([988, 1319], 0.15);
+  }
   const y = arcY(drop.arc, catchLine + playerSize * 0.44);
-  if (drop.arc > 0.5 && y >= catchLine - 10 && Math.abs(game.x - item.x) < playerSize * 0.49) {
+  if (
+    drop.arc > 0.5 &&
+    y >= catchLine - 10 &&
+    Math.abs(game.x - drop.destination) < playerSize * 0.49
+  ) {
     resolve(drop, item);
   } else if (drop.arc >= 1) {
     resolve(drop, null);
@@ -434,6 +472,10 @@ function step(dt) {
   game.shake = Math.max(0, game.shake - dt);
   if (game.elapsed >= game.next) spawn();
   for (const drop of game.drops) {
+    // The friend offers one optional detour per ring. A skipped heart never breaks a streak.
+    if (drop.destination !== undefined && !drop.heart && game.rebounds >= 3 && !drop.resolved) {
+      drop.heart = { x: (drop.variants[0].end + drop.destination) / 2, taken: false };
+    }
     if (drop.arc !== undefined) {
       advanceArc(drop, dt);
       continue;
@@ -605,11 +647,21 @@ function draw(time) {
     return;
   }
   if (screen === 'intro') {
-    drawDemo(Math.max(0, time - demoStart));
+    drawDemo(time);
     return;
   }
   if (screen === 'end') return;
   if (level === 2) drawShore(time);
+  for (const drop of game.drops) {
+    if (drop.destination === undefined || drop.resolved) continue;
+    drawTrail(
+      drop.variants[0].end,
+      drop.destination,
+      catchLine + playerSize * 0.44,
+      drop.arc ?? 0,
+      time,
+    );
+  }
   const jump = 11 * Math.sin((game.bounce / 0.26) * Math.PI);
   const lean = clamp((game.target - game.x) * 0.003, -0.16, 0.16);
   const y = height * 0.91 - playerSize * 0.5 + Math.sin(time * 3) * 2 - jump;
@@ -632,7 +684,7 @@ function draw(time) {
         continue;
       }
       if (item.kind === 'ring') {
-        drawTrail(item.end, drop.destination, surface, drop.arc ?? 0, time);
+        if (drop.heart) drawRelay(drop, surface);
         ringStar(item.x, dropY, time);
         continue;
       }
@@ -673,6 +725,12 @@ function draw(time) {
     const x = clamp(effect.x, 56, width - 56);
     ctx.strokeText(effect.label, x, catchLine - 33 - 55 * t);
     ctx.fillText(effect.label, x, catchLine - 33 - 55 * t);
+    if (effect.relay) {
+      ctx.font = '900 19px Round,sans-serif';
+      ctx.fillStyle = '#ffcae4';
+      ctx.strokeText('接力 +30', x, catchLine - 61 - 55 * t);
+      ctx.fillText('接力 +30', x, catchLine - 61 - 55 * t);
+    }
     ctx.globalAlpha = 1;
   }
 }
@@ -700,67 +758,182 @@ function ringStar(x, y, time) {
 
 function drawTrail(from, to, surface, t, time) {
   ctx.save();
+  const stepCount = Math.ceil(Math.abs(to - from) / 11) + 6;
+  const pulse = (time * 1.5) % 1;
   ctx.shadowColor = '#5efbff';
   ctx.shadowBlur = 6;
-  for (let i = 1; i < 24; i++) {
-    const p = i / 24;
+  for (let i = 1; i < stepCount; i++) {
+    const p = i / stepCount;
     if (p < t) continue;
-    oval(from + (to - from) * p, arcY(p, surface), 2.2, 2.2, '#c3ffff');
+    const radius = 2 + 1.6 * Math.max(0, 1 - Math.abs(p - pulse) * 9);
+    oval(from + (to - from) * p, arcY(p, surface), radius, radius, '#d6ffff');
   }
   ctx.lineWidth = 2.5;
+  if (t === 0) {
+    ctx.shadowColor = '#ffa735';
+    ctx.strokeStyle = '#ffdf83';
+    ctx.beginPath();
+    ctx.ellipse(from, surface, 21, 5, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    for (const side of [-1, 1]) {
+      sparkle(from + side * 18, surface - 7, 4, '#ffed9f');
+    }
+  }
+  ctx.shadowColor = '#48fff2';
   ctx.strokeStyle = '#91fff9';
+  oval(to, surface, 33, 10, '#29fff441');
   ctx.beginPath();
-  ctx.ellipse(to, surface, 30 + 4 * Math.sin(time * 5), 9, 0, 0, Math.PI * 2);
+  ctx.ellipse(to, surface, 33 + 3 * Math.sin(time * 5), 10, 0, 0, Math.PI * 2);
   ctx.stroke();
-  const arrowY = surface - 24 + Math.sin(time * 6) * 3;
+  const arrowY = surface - 22 + Math.sin(time * 6) * 3;
   ctx.beginPath();
   ctx.moveTo(to - 7, arrowY - 6);
   ctx.lineTo(to, arrowY);
   ctx.lineTo(to + 7, arrowY - 6);
   ctx.stroke();
   if (t > 0 && t < 0.5) {
-    ctx.globalAlpha = 1 - 2 * t;
+    ctx.globalAlpha *= 1 - 2 * t;
     ctx.beginPath();
     ctx.ellipse(from, surface, 19 + 58 * t, 6 + 13 * t, 0, 0, Math.PI * 2);
     ctx.stroke();
     for (const side of [-1, 1]) {
-      oval(from + side * (12 + 40 * t), surface - 26 * Math.sin(t * 6), 3, 6, '#bfffff');
+      for (let i = 0; i < 3; i++) {
+        const spread = side * (6 + i * 7 + t * 44);
+        oval(from + spread, surface - (40 - i * 9) * Math.sin(t * 6), 2.4, 5, '#bfffff');
+      }
     }
   }
   ctx.restore();
 }
 
-function drawDemo(time) {
-  const cycle = time % 3.5;
-  const surface = height * 0.615;
-  const arc = clamp((cycle - 1.2) / 1.45, 0, 1);
-  const x = 78 + 234 * arc;
-  const y = cycle < 1.2 ? surface - height * 0.24 * (1 - (cycle / 1.2) ** 2) : arcY(arc, surface);
-  const size = Math.min(height * 0.165, 116);
-  const swimmer = 195 + 117 * clamp((cycle - 1.1) / 1.25, 0, 1);
-  if (cycle < 2.55) drawTrail(78, 312, surface, arc, time);
-  if (otter.naturalWidth)
-    ctx.drawImage(
-      otter,
-      swimmer - size / 2,
-      surface - size * 0.68 + Math.sin(time * 4) * 3,
-      size,
-      size,
-    );
-  if (cycle < 2.38) ringStar(x, y, time);
-  else {
-    for (let i = 0; i < 9; i++) {
-      const angle = (i * Math.PI * 2) / 9;
-      const r = 35 + 30 * (cycle - 2.38);
-      sparkle(310 + Math.cos(angle) * r, surface - 45 + Math.sin(angle) * r, 6, '#fff1a4');
+function drawHeart(x, y, scale) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+  ctx.shadowColor = '#ff378c';
+  ctx.shadowBlur = 12;
+  ctx.beginPath();
+  ctx.moveTo(0, 17);
+  ctx.bezierCurveTo(-36, -6, -12, -26, 0, -12);
+  ctx.bezierCurveTo(12, -26, 36, -6, 0, 17);
+  const gradient = ctx.createLinearGradient(0, -14, 0, 16);
+  gradient.addColorStop(0, '#ff98c8');
+  gradient.addColorStop(1, '#f41e66');
+  ctx.fillStyle = gradient;
+  ctx.fill();
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = '#fff4f8';
+  ctx.stroke();
+  oval(-9, -9, 3.5, 2.5, '#fff');
+  ctx.restore();
+}
+
+function drawRelay(drop, surface) {
+  const heart = drop.heart;
+  const t = drop.arc ?? 0;
+  if (heart.taken) {
+    const age = game.elapsed - heart.caughtAt;
+    if (age < 0.4) {
+      ctx.save();
+      ctx.globalAlpha = 1 - age / 0.4;
+      drawHeart(heart.x, surface - (56 * age) / 0.4, 1 + age);
+      ctx.restore();
     }
-    ctx.font = '900 27px Round,sans-serif';
-    ctx.textAlign = 'center';
-    ctx.strokeStyle = '#372954';
-    ctx.lineWidth = 5;
-    ctx.strokeText('×2', 302, surface - size * 0.78);
-    ctx.fillStyle = '#ffe48e';
-    ctx.fillText('×2', 302, surface - size * 0.78);
+    return;
+  }
+  if (t > 0.66 || drop.progress < 0.55) return;
+  const launch = clamp((drop.progress - 0.55) / 0.45, 0, 1);
+  const flight = clamp((launch + t / 0.32) / 2, 0, 1);
+  const start = height * 0.445 - 30;
+  const y = start + (surface - start) * flight - 50 * Math.sin(Math.PI * flight);
+  const x = 246 + (heart.x - 246) * flight;
+  ctx.save();
+  ctx.strokeStyle = '#ffc3e4';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.ellipse(heart.x, surface, 22, 7, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  drawHeart(x, y - 8, 0.78 + flight * 0.27 + 0.09 * Math.sin(game.elapsed * 12));
+  ctx.restore();
+}
+
+function resetDemo(manual = false) {
+  const now = performance.now() / 1000;
+  demo = { manual, started: now, last: now, x: 195, target: 195, phase: 'fall' };
+  byId('practice').dataset.phase = 'fall';
+  byId('demoHint').textContent = manual ? '讓星星落水，滑到右邊藍圈' : '左右滑動，試接彈起的星星';
+  byId('catchLabel').textContent = '在這接';
+}
+
+function drawDemo(time) {
+  const elapsed = Math.max(0, time - demo.started);
+  if (elapsed >= 4.15) resetDemo();
+  const cycle = Math.max(0, time - demo.started);
+  const dt = clamp(time - demo.last, 0, 0.1);
+  demo.last = time;
+  const surface = height * (height < 610 ? 0.55 : 0.575);
+  const arc = clamp((cycle - 1.35) / 1.55, 0, 1);
+  const from = 74,
+    to = 316;
+  const size = Math.min(height * 0.218, 156);
+  const x = from + (to - from) * arc;
+  const y =
+    cycle < 1.35 ? surface - height * 0.225 * (1 - (cycle / 1.35) ** 2) : arcY(arc, surface);
+  if (!demo.manual) {
+    const slide = clamp((cycle - 1.45) / 1.05, 0, 1);
+    demo.target = 195 + (to - 195) * slide * slide * (3 - 2 * slide);
+  }
+  demo.x += clamp(demo.target - demo.x, -dt * 1050, dt * 1050);
+  if (demo.phase === 'fall' && cycle >= 1.22 && Math.abs(demo.x - from) < 55) {
+    demo.phase = 'direct';
+    byId('demoHint').textContent = '接早了！先讓它落水，再接雙倍';
+    notes([523, 659]);
+  } else if (arc > 0 && demo.phase === 'fall') {
+    demo.phase = 'arc';
+    if (demo.manual) notes([440, 880]);
+  }
+  if (demo.phase === 'arc' && arc >= 0.84) {
+    if (Math.abs(demo.x - to) < 56) {
+      demo.phase = 'caught';
+      if (demo.manual) {
+        notes([784, 1047, 1568], 0.2);
+        byId('demoHint').textContent = '接到了！正式挑戰也這樣滑';
+      }
+      byId('catchLabel').textContent = '接住 ×2';
+    } else if (arc >= 1) {
+      demo.phase = 'miss';
+      byId('demoHint').textContent = '差一點！滑到藍圈等它彈過來';
+    }
+  }
+  const practice = byId('practice');
+  if (practice.dataset.phase !== demo.phase) practice.dataset.phase = demo.phase;
+  const caught = demo.phase === 'caught';
+  const flying = demo.phase === 'fall' || demo.phase === 'arc';
+  if (flying) drawTrail(from, to, surface, arc, time);
+  const bob =
+    Math.sin(time * 3) * 3 -
+    (caught ? 9 * Math.sin(Math.PI * clamp((cycle - 2.65) / 0.42, 0, 1)) : 0);
+  if (otter.naturalWidth) {
+    const left = demo.x - size / 2;
+    const top = surface - size * 0.72 + bob;
+    for (let i = 0; i < 5; i++) {
+      const rippleX = demo.x + Math.sin(time * 2.3 + i * 2) * 9;
+      oval(rippleX, top + size * 0.94 + i * 5, size * (0.32 - i * 0.045), 1.3, '#8cffff55');
+    }
+    ctx.drawImage(otter, left, top, size, size);
+  }
+  if (flying) ringStar(x, y, time);
+  if (caught) {
+    for (let i = 0; i < 11; i++) {
+      const angle = (i * Math.PI * 2) / 11;
+      const r = size * 0.49 + 9 * Math.sin(time * 3 + i);
+      sparkle(
+        demo.x + Math.cos(angle) * r,
+        surface - size * 0.29 + Math.sin(angle) * r,
+        6,
+        '#fff1a4',
+      );
+    }
   }
 }
 

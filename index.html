@@ -9,11 +9,11 @@
       content="左右滑動，和小水獺一起接星星、躲雨雲。30 秒內，你能撈到幾分？"
     />
     <title>水獺撈星星｜月亮星座・月光跳跳湖</title>
-    <link rel="preload" href="assets/round.ttf?v=2" as="font" type="font/ttf" crossorigin />
+    <link rel="preload" href="assets/round.ttf?v=3" as="font" type="font/ttf" crossorigin />
     <link rel="preload" href="assets/night.webp" as="image" />
     <link rel="icon" type="image/webp" href="assets/otter.webp" />
-    <link rel="stylesheet" href="game.css?v=lake2" />
-    <script src="game.js?v=lake2" defer></script>
+    <link rel="stylesheet" href="game.css?v=relay" />
+    <script src="game.js?v=relay" defer></script>
   </head>
   <body>
     <main id="lake" data-screen="home" data-level="1" aria-label="水獺撈星星">
@@ -49,9 +49,14 @@
           <span>月</span><span>光</span><span>跳</span><span>跳</span><span>湖</span>
         </h1>
         <p class="subtitle">第二關・30 秒挑戰</p>
+        <div id="practice" aria-label="滑動練習，不計時">
+          <span id="splashLabel">先落水</span>
+          <span id="catchLabel">在這接</span>
+        </div>
         <div class="dock">
           <p class="guide">
-            讓光圈星落水，再去另一邊接！<br /><span>接住 3 顆彈跳星，點亮對岸的燈</span>
+            <strong id="demoHint">左右滑動，試接彈起的星星</strong>
+            <span>接住 3 顆點亮湖燈，解鎖愛心接力</span>
           </p>
           <button id="beginLake" class="primary">開始第二關</button>
         </div>
@@ -82,8 +87,8 @@
             秒<br />漏接或碰到雨雲，連擊中斷
           </p>
           <p class="rules secondOnly">
-            直接接算原分，彈起再接得雙倍<br />沿著弧線移動，接住 3 顆就過關<br />集滿 3
-            顆藍星，月光持續 5 秒<br />月光下接住彈跳星，得 4 倍分
+            光圈星彈起再接，得 2 倍分<br />集滿 3 顆藍星，5 秒內彈跳得 4 倍<br />
+            點亮 3 盞燈後，試試愛心接力<br />先接愛心，再接彈跳星，另加 30 分
           </p>
           <button id="resume" class="primary">繼續玩</button>
           <button class="back">回首頁</button>
@@ -95,6 +100,7 @@
           <img id="friend" src="assets/friend.webp" alt="提燈的小水獺" draggable="false" hidden />
           <h2 id="verdict">本局得分</h2>
           <p id="story" class="secondOnly"></p>
+          <p id="relayResult" hidden></p>
           <div class="total"><b id="finalScore">0</b> 分</div>
           <div class="details">
             <div>接住星星<b id="caught"></b></div>

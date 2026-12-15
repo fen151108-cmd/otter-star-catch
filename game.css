@@ -1,6 +1,6 @@
 @font-face {
   font-family: Round;
-  src: url(assets/round.ttf) format('truetype');
+  src: url(assets/round.ttf?v=3) format('truetype');
   font-weight: 900;
   font-display: swap;
 }
@@ -590,7 +590,7 @@ h1 span:last-child {
   width: min(70cqw, 34cqh);
 }
 #intro .guide {
-  line-height: 1.55;
+  line-height: 1.45;
   background: radial-gradient(ellipse, #091c4fab, transparent 74%);
 }
 #lake[data-level='2'] .panel {
@@ -677,5 +677,85 @@ h1 span:last-child {
   #end .panel {
     gap: 1cqh;
     padding-top: 3.5cqh;
+  }
+}
+
+#intro h1 {
+  top: 14.5%;
+}
+#intro .subtitle {
+  top: calc(14.5% + min(22cqw, 15cqh));
+}
+#practice {
+  position: absolute;
+  inset: 30% 0 29%;
+  cursor: grab;
+}
+#practice span {
+  position: absolute;
+  top: 82%;
+  transform: translateX(-50%);
+  padding: 0.33em 0.88em;
+  font-size: min(3.8cqw, 2.7cqh);
+  line-height: 1.2;
+  border-radius: 40px;
+  color: #ffeda3;
+  background: #121c47de;
+  border: 1px solid #ffde7c9c;
+  box-shadow: 0 3px 12px #07103255;
+  transition: opacity 0.2s;
+  white-space: nowrap;
+}
+#splashLabel {
+  left: 19%;
+}
+#practice #catchLabel {
+  left: 81%;
+  color: #aafff6;
+  border-color: #86fff2ae;
+}
+#practice[data-phase='caught'] #catchLabel {
+  color: #173252;
+  background: #aafff6;
+}
+#practice:not([data-phase='fall']) #splashLabel {
+  opacity: 0.35;
+}
+#intro .guide strong {
+  font-weight: 900;
+}
+#intro .guide span {
+  color: #bdefff;
+}
+#relayResult {
+  color: #ffbbd4;
+  font-size: min(4cqw, 2.65cqh);
+}
+#lake[data-level='2'] #end .panel:has(#relayResult:not([hidden])) {
+  gap: 1.4cqh;
+}
+#lake[data-level='2'] #swipe {
+  text-shadow:
+    0 1px 3px #131139,
+    0 0 9px #131139;
+}
+#lake[data-level='2'] #swipe.relay {
+  color: #ffe1ef;
+}
+@media (max-height: 680px) {
+  #practice span {
+    top: 78%;
+  }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  #practice span {
+    top: 77%;
+    font-size: 2.9cqh;
+  }
+  #intro h1 {
+    top: 17%;
+  }
+  #lake[data-level='2'] #end .panel:has(#relayResult:not([hidden])) {
+    gap: 0.75cqh;
   }
 }
