@@ -273,6 +273,17 @@ h1 span:last-child {
     0 2px 3px #021a34,
     0 0 9px #021a34;
 }
+.guide span {
+  display: block;
+  margin-top: 0.55cqh;
+  color: #a5efff;
+  font-size: 0.9em;
+}
+.rules {
+  line-height: 1.9;
+  text-align: center;
+  color: #d1f3ff;
+}
 .primary {
   pointer-events: auto;
   border-radius: 99px;
@@ -370,19 +381,61 @@ h1 span:last-child {
   height: 100%;
   transform-origin: left;
 }
+.sky {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 1.35cqh;
+  font-size: min(4.6cqw, 3.5cqh);
+}
+#moon {
+  display: flex;
+  gap: 1.1cqw;
+  align-items: center;
+  color: #abbedd;
+}
+.crescent {
+  width: 1.35em;
+  height: 1.35em;
+  border-radius: 50%;
+  box-shadow: inset 0.45em -0.21em currentColor;
+  transform: rotate(-16deg);
+}
+#moon i.starIcon {
+  width: 1em;
+  height: 1em;
+  background: #566d9d;
+}
+#moon i.lit {
+  background: #7ae9ff;
+}
+#bonus {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #fff9bb;
+}
+#lake.boost #moon {
+  color: #ffec8c;
+  filter: drop-shadow(0 0 6px #82edff);
+}
+#lake.boost[data-screen='playing']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 8cqw #6de4ff88;
+}
 #streak {
-  text-align: center;
   color: #ffe280;
-  margin-top: 2cqh;
-  font-size: 5cqw;
 }
 #swipe {
   position: absolute;
-  bottom: max(4cqh, var(--foot));
+  bottom: max(2.5cqh, var(--foot));
   left: 0;
   width: 100%;
   text-align: center;
-  font-size: 4.5cqw;
+  font-size: min(4.5cqw, 3.6cqh);
   color: #d0f7ff;
 }
 .overlay {
@@ -471,6 +524,9 @@ h1 span:last-child {
   .dock {
     gap: 1.7cqh;
     bottom: 6cqh;
+  }
+  .guide span {
+    display: none;
   }
   .panel {
     gap: 1.5cqh;

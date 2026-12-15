@@ -7,6 +7,12 @@ const ctx = canvas.getContext('2d');
 const otter = byId('hero');
 const width = 390;
 const duration = 30;
+const moonStars = document.querySelectorAll('#moon .starIcon');
+const phases = [
+  { start: 0, interval: 0.94, travel: 2.05, clouds: [5, 9], blue: [3] },
+  { start: 10, interval: 0.67, travel: 1.65, clouds: [2, 7, 12], pairs: [0, 5, 10, 14] },
+  { start: 20, interval: 0.42, travel: 1.32, clouds: [2, 7, 13, 17], pairs: [4, 10, 15, 19] },
+];
 const recordKey = 'otter.lake.best';
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
 let height, playerSize, catchLine;
@@ -79,6 +85,7 @@ byId('audio').onclick = () => {
 
 function show(next) {
   screen = lake.dataset.screen = next;
+  if (next !== 'playing') lake.classList.remove('boost');
   byId('home').hidden = next !== 'home';
   byId('hud').hidden = next !== 'playing';
   byId('rest').hidden = next !== 'paused';
@@ -103,7 +110,10 @@ function start() {
     effects: [],
     lastLane: 2,
     count: 0,
-    cloudAt: 4,
+    phase: 0,
+    charge: 0,
+    doubleUntil: 0,
+    extra: 0,
     bounce: 0,
     shake: 0,
     moved: false,
@@ -132,6 +142,7 @@ function finish() {
   byId('finalScore').textContent = game.score;
   byId('caught').textContent = game.caught;
   byId('chain').textContent = game.longest;
+  byId('extra').textContent = '+' + game.extra;
   show('end');
   notes(record ? [523, 659, 784, 1047, 1319] : [784, 659, 523], 0.28);
 }
@@ -183,56 +194,121 @@ function updateHud() {
   byId('timeBar').style.background = remaining <= 5 ? '#ff9672' : '';
   const streak = game.combo >= 2 ? game.combo + ' 連擊' : '';
   if (byId('streak').textContent !== streak) byId('streak').textContent = streak;
-  byId('swipe').hidden = game.moved || game.elapsed > 3;
+  const boost = Math.max(0, game.doubleUntil - game.elapsed);
+  lake.classList.toggle('boost', boost > 0);
+  const bonus = boost ? '雙倍 ×2　' + Math.ceil(boost) + ' 秒' : '';
+  if (byId('bonus').textContent !== bonus) byId('bonus').textContent = bonus;
+  moonStars.forEach((star, index) => star.classList.toggle('lit', index < game.charge));
+  const tip = byId('swipe');
+  let hint = '';
+  if (!game.moved && game.elapsed < 3) hint = '‹　左右滑動　›';
+  else if (game.elapsed >= 3 && game.elapsed < 7) hint = '集滿 3 顆藍星，雙倍得分 5 秒';
+  else if (game.elapsed >= 10 && game.elapsed < 14) hint = '二選一：金星衝分，藍星集月光';
+  else if (game.elapsed >= 20 && game.elapsed < 23) hint = '流星雨！小心飄動的雨雲';
+  if (tip.textContent !== hint) tip.textContent = hint;
+  tip.hidden = !hint;
 }
 
+function chooseLane(allowed) {
+  const lanes = [0, 1, 2, 3, 4].filter(allowed);
+  return lanes[Math.floor(Math.random() * lanes.length)];
+}
+
+// One drop is one scoring decision, even when two stars share it.
 function spawn() {
-  const progress = game.elapsed / duration;
-  const travel = 2.05 - 0.92 * progress;
-  if (game.elapsed + travel > duration) {
+  const phase = phases[game.phase];
+  const index = game.count;
+  if (game.next + phase.travel > duration) {
     game.next = Infinity;
     return;
   }
-  // The first star lands in the middle. Later drops always change lanes.
-  let lane = 2;
-  if (game.count) {
-    const choices = [0, 1, 2, 3, 4].filter(
-      (n) => n !== game.lastLane && Math.abs(n - game.lastLane) <= 3,
-    );
-    lane = choices[Math.floor(Math.random() * choices.length)];
+  const storm = game.phase === 2;
+  const pair = phase.pairs?.includes(index);
+  const guarded = storm && index === 4;
+  const lane =
+    game.next === 0
+      ? 2
+      : chooseLane(
+          (n) => n !== game.lastLane && (!guarded || n !== 2) && Math.abs(n - game.lastLane) <= 3,
+        );
+  const cloud = phase.clouds.includes(index);
+  const variants = [];
+  function add(kind, lane, drift) {
+    const end = 43 + lane * 76;
+    variants.push({ kind, end, drift, x: end - drift });
   }
-  const cloud = game.count === game.cloudAt;
-  if (cloud) game.cloudAt += 3 + Math.floor(Math.random() * 4);
-  game.drops.push({ x: 43 + lane * 76, progress: 0, travel, cloud, resolved: false });
-  game.count++;
+  const drift = storm ? (lane < 2 ? -1 : 1) * (pair ? 40 : 82) : 0;
+  add(cloud ? 'cloud' : phase.blue?.includes(index) ? 'blue' : 'gold', lane, drift);
+  if (pair) {
+    const blueLane = chooseLane((n) => Math.abs(n - lane) >= (guarded ? 3 : 2));
+    const blueDrift = storm ? (blueLane < 2 ? -40 : 40) : 0;
+    add('blue', blueLane, blueDrift);
+    // A moving rain cloud guards the blue star at seven seconds remaining.
+    if (guarded) {
+      const side = Math.sign(lane - blueLane);
+      add('cloud', blueLane + side, blueDrift);
+    }
+  }
+  game.drops.push({ variants, progress: 0, travel: phase.travel, resolved: false });
   game.lastLane = lane;
-  game.next += 0.91 - 0.45 * progress;
+  game.count++;
+  game.next = phase.start + phase.interval * game.count;
+  const nextPhase = phases[game.phase + 1];
+  if (nextPhase && game.next >= nextPhase.start) {
+    game.next = nextPhase.start;
+    game.phase++;
+    game.count = 0;
+  }
 }
 
-function resolve(item, hit) {
-  item.resolved = true;
-  if (!hit && item.cloud) return;
-  const previous = game.combo;
+function resolve(drop, item) {
+  drop.resolved = true;
+  drop.remove = Boolean(item);
+  const hitCloud = item?.kind === 'cloud';
+  if (!item && drop.variants[0].kind === 'cloud') return;
   let label = '';
-  if (!hit || item.cloud) {
+  if (!item || hitCloud) {
+    if (game.combo >= 2) label = '連擊中斷';
     game.combo = 0;
-    if (hit) {
+    if (hitCloud) {
       game.shake = 0.32;
       notes([247, 165], 0.2);
     }
-    if (previous >= 2) label = '連擊中斷';
   } else {
+    const blue = item.kind === 'blue';
     game.combo++;
     game.longest = Math.max(game.longest, game.combo);
     game.caught++;
-    const points = 10 + Math.min(game.combo - 1, 5) * 2;
-    game.score += points;
-    label = '+' + points;
+    const base = blue ? 5 : 10 + Math.min(game.combo - 1, 5) * 2;
+    const extra = game.elapsed < game.doubleUntil ? base : 0;
+    game.score += base + extra;
+    game.extra += extra;
+    label = '+' + (base + extra);
     game.bounce = 0.26;
-    notes([[523, 587, 659, 784, 880, 1047][Math.min(game.combo - 1, 5)], 1319], 0.18);
+    if (blue) game.charge++;
+    if (game.charge === 3) {
+      game.charge = 0;
+      game.doubleUntil = game.elapsed + 5;
+      label = '月光 ×2';
+      notes([659, 880, 1047, 1319, 1568], 0.32);
+    } else if (blue) {
+      notes([880, 1175, 1568], 0.23);
+    } else {
+      notes([[523, 587, 659, 784, 880, 1047][Math.min(game.combo - 1, 5)], 1319], 0.18);
+    }
   }
-  if (label || hit) game.effects.push({ x: item.x, good: hit && !item.cloud, age: 0, label });
-  item.remove = hit;
+  if (label || item)
+    game.effects.push({
+      x: item?.x ?? game.x,
+      good: item && !hitCloud,
+      blue: item?.kind === 'blue',
+      age: 0,
+      label,
+    });
+}
+
+function dropStart() {
+  return Math.max(height * 0.22, 117);
 }
 
 // Integrate in small steps so a slow frame cannot skip the catch zone.
@@ -244,15 +320,32 @@ function step(dt) {
   game.bounce = Math.max(0, game.bounce - dt);
   game.shake = Math.max(0, game.shake - dt);
   if (game.elapsed >= game.next) spawn();
-  for (const item of game.drops) {
-    item.progress += dt / item.travel;
-    const distance = (item.progress - 1) * (catchLine - height * 0.15);
-    const near = Math.abs(game.x - item.x) < playerSize * (item.cloud ? 0.37 : 0.49);
-    if (!item.resolved && distance >= -10 && distance <= playerSize * 0.44 && near)
-      resolve(item, true);
-    if (!item.resolved && distance > playerSize * 0.44) resolve(item, false);
+  for (const drop of game.drops) {
+    drop.progress += dt / drop.travel;
+    const distance = (drop.progress - 1) * (catchLine - dropStart());
+    for (const item of drop.variants) {
+      item.x = item.end - item.drift * Math.max(0, 1 - drop.progress);
+      if (item.kind === 'cloud' && item.drift)
+        item.x += 19 * Math.sin(2 * Math.PI * Math.min(1, drop.progress));
+    }
+    if (drop.resolved || distance < -10) continue;
+    if (distance > playerSize * 0.44) {
+      resolve(drop, null);
+      continue;
+    }
+    // Prefer the nearest object when the edges of two catch zones overlap.
+    let nearest = null;
+    let closest = Infinity;
+    for (const item of drop.variants) {
+      const dx = Math.abs(game.x - item.x);
+      if (dx < closest && dx < playerSize * (item.kind === 'cloud' ? 0.34 : 0.49)) {
+        nearest = item;
+        closest = dx;
+      }
+    }
+    if (nearest) resolve(drop, nearest);
   }
-  game.drops = game.drops.filter((item) => !item.remove && item.progress < 1.65);
+  game.drops = game.drops.filter((drop) => !drop.remove && drop.progress < 1.65);
   for (const effect of game.effects) effect.age += dt;
   game.effects = game.effects.filter((effect) => effect.age < 0.65);
 }
@@ -284,7 +377,7 @@ function sparkle(x, y, r, color) {
   ctx.fillStyle = color;
   ctx.fill();
 }
-function star(x, y, radius, tilt) {
+function star(x, y, radius, tilt, blue = false) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(tilt);
@@ -297,18 +390,18 @@ function star(x, y, radius, tilt) {
   }
   ctx.closePath();
   ctx.lineJoin = 'round';
-  ctx.shadowColor = '#ffbe2c';
+  ctx.shadowColor = blue ? '#42edff' : '#ffbe2c';
   ctx.shadowBlur = 18;
-  ctx.strokeStyle = '#ffac2e';
+  ctx.strokeStyle = blue ? '#1b88ef' : '#ffac2e';
   ctx.lineWidth = 7;
   ctx.stroke();
   ctx.shadowBlur = 0;
-  ctx.strokeStyle = '#fff1a1';
+  ctx.strokeStyle = blue ? '#ecffff' : '#fff1a1';
   ctx.lineWidth = 4;
   ctx.stroke();
   const fill = ctx.createLinearGradient(0, -18, 0, 21);
-  fill.addColorStop(0, '#fff697');
-  fill.addColorStop(1, '#ffbe27');
+  fill.addColorStop(0, blue ? '#b7ffff' : '#fff697');
+  fill.addColorStop(1, blue ? '#36b7ff' : '#ffbe27');
   ctx.fillStyle = fill;
   ctx.fill();
   for (const side of [-1, 1]) {
@@ -384,7 +477,7 @@ function draw(time) {
   if (screen === 'home') {
     const bob = Math.sin(time * 2);
     star(138, height * 0.379 + 5 * bob, 28, -0.29 + 0.1 * bob);
-    star(297, height * 0.46 - 5 * bob, 17, 0.27);
+    star(297, height * 0.46 - 5 * bob, 20, 0.27, true);
     star(63, height * 0.566 + 4 * bob, 13, -0.2);
     sparkle(102, height * 0.36, 8 + bob * 2, '#fff09b');
     sparkle(164, height * 0.405, 6 - bob, '#fff09b');
@@ -401,21 +494,38 @@ function draw(time) {
   if (otter.naturalWidth)
     ctx.drawImage(otter, -playerSize / 2, -playerSize / 2, playerSize, playerSize);
   ctx.restore();
-  for (const item of game.drops) {
-    const dropY = height * 0.15 + (catchLine - height * 0.15) * item.progress;
-    ctx.globalAlpha = item.resolved ? 0.35 : Math.min(1, item.progress * 12);
-    if (item.cloud) cloud(item.x, dropY);
-    else {
-      sparkle(item.x + 5, dropY - 32, 5, '#fff8b1');
-      sparkle(item.x - 5, dropY - 42, 3, '#ffdf79');
-      star(item.x, dropY, 21, Math.sin(time * 3 + item.x) * 0.21);
+  for (const drop of game.drops) {
+    const dropY = dropStart() + (catchLine - dropStart()) * drop.progress;
+    ctx.globalAlpha = drop.resolved ? 0.3 : Math.min(1, drop.progress * 12);
+    for (const item of drop.variants) {
+      if (item.kind === 'cloud') {
+        cloud(item.x, dropY);
+        continue;
+      }
+      const blue = item.kind === 'blue';
+      const trail = blue ? '#99f6ff' : '#fff5a0';
+      const dx = (item.drift * 80) / (catchLine - dropStart());
+      if (item.drift) {
+        const gradient = ctx.createLinearGradient(item.x, dropY, item.x - dx, dropY - 80);
+        gradient.addColorStop(0, trail);
+        gradient.addColorStop(1, 'transparent');
+        ctx.fillStyle = gradient;
+        ctx.beginPath();
+        ctx.moveTo(item.x - 12, dropY);
+        ctx.lineTo(item.x - dx, dropY - 80);
+        ctx.lineTo(item.x + 12, dropY);
+        ctx.fill();
+      }
+      sparkle(item.x + 5 - dx * 0.4, dropY - 32, 5, trail);
+      sparkle(item.x - 5 - dx * 0.53, dropY - 42, 3, trail);
+      star(item.x, dropY, blue ? 23 : 21, Math.sin(time * 3 + item.x) * 0.21, blue);
     }
     ctx.globalAlpha = 1;
   }
   for (const effect of game.effects) {
     const t = effect.age / 0.65;
     ctx.globalAlpha = Math.min(1, 2 - t * 2);
-    const color = effect.good ? '#ffeb7c' : '#cbeaff';
+    const color = effect.blue ? '#9afaff' : effect.good ? '#ffeb7c' : '#cbeaff';
     for (let i = 0; i < 8; i++) {
       const angle = (i * Math.PI) / 4;
       const r = 15 + 52 * t;
