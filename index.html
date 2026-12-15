@@ -8,17 +8,19 @@
       name="description"
       content="左右滑動，和小水獺一起接星星、躲雨雲。30 秒內，你能撈到幾分？"
     />
-    <title>水獺撈星星｜月亮星座・30 秒挑戰</title>
-    <link rel="preload" href="assets/round.ttf" as="font" type="font/ttf" crossorigin />
+    <title>水獺撈星星｜月亮星座・月光跳跳湖</title>
+    <link rel="preload" href="assets/round.ttf?v=2" as="font" type="font/ttf" crossorigin />
+    <link rel="preload" href="assets/night.webp" as="image" />
     <link rel="icon" type="image/webp" href="assets/otter.webp" />
-    <link rel="stylesheet" href="game.css?v=moon1" />
-    <script src="game.js?v=moon1" defer></script>
+    <link rel="stylesheet" href="game.css?v=lake2" />
+    <script src="game.js?v=lake2" defer></script>
   </head>
   <body>
-    <main id="lake" data-screen="home" aria-label="水獺撈星星">
+    <main id="lake" data-screen="home" data-level="1" aria-label="水獺撈星星">
       <canvas id="water" aria-hidden="true"></canvas>
       <div id="record" class="glass">
-        <span class="crown" aria-hidden="true"></span>最高分 <b id="best">0</b>
+        <span class="crown" aria-hidden="true"></span><span id="recordTitle">第一關最高分</span>
+        <b id="best">0</b>
       </div>
       <button id="audio" class="glass icon" aria-label="關閉音效" aria-pressed="true">
         <span></span>
@@ -38,8 +40,22 @@
           <p class="guide">
             左右滑動，接星星、躲雨雲<br /><span>集滿 3 顆藍星，雙倍得分 5 秒</span>
           </p>
-          <button id="start" class="primary">開始遊戲</button>
+          <button id="start" class="primary">開始第一關</button>
         </div>
+        <button id="second">第二關・月光跳跳湖　›</button>
+      </section>
+      <section id="intro" hidden>
+        <h1 aria-label="月光跳跳湖">
+          <span>月</span><span>光</span><span>跳</span><span>跳</span><span>湖</span>
+        </h1>
+        <p class="subtitle">第二關・30 秒挑戰</p>
+        <div class="dock">
+          <p class="guide">
+            讓光圈星落水，再去另一邊接！<br /><span>接住 3 顆彈跳星，點亮對岸的燈</span>
+          </p>
+          <button id="beginLake" class="primary">開始第二關</button>
+        </div>
+        <button class="back">回首頁</button>
       </section>
       <section id="hud" hidden>
         <div class="stats">
@@ -61,9 +77,13 @@
       <section id="rest" class="overlay" hidden>
         <div class="panel">
           <h2>遊戲暫停</h2>
-          <p class="rules">
+          <p class="rules firstOnly">
             金星 10～20 分，藍星 5 分<br />兩顆一起落下，選一顆就好<br />集滿 3 顆藍星，雙倍得分 5
             秒<br />漏接或碰到雨雲，連擊中斷
+          </p>
+          <p class="rules secondOnly">
+            直接接算原分，彈起再接得雙倍<br />沿著弧線移動，接住 3 顆就過關<br />集滿 3
+            顆藍星，月光持續 5 秒<br />月光下接住彈跳星，得 4 倍分
           </p>
           <button id="resume" class="primary">繼續玩</button>
           <button class="back">回首頁</button>
@@ -71,15 +91,21 @@
       </section>
       <section id="end" class="overlay" hidden aria-live="polite">
         <div class="panel">
-          <img src="assets/otter.webp" alt="" draggable="false" />
+          <img id="portrait" src="assets/otter.webp" alt="" draggable="false" />
+          <img id="friend" src="assets/friend.webp" alt="提燈的小水獺" draggable="false" hidden />
           <h2 id="verdict">本局得分</h2>
+          <p id="story" class="secondOnly"></p>
           <div class="total"><b id="finalScore">0</b> 分</div>
           <div class="details">
             <div>接住星星<b id="caught"></b></div>
-            <div>雙倍加分<b id="extra"></b></div>
+            <div>
+              <span class="firstOnly">雙倍加分</span><span class="secondOnly">彈跳星</span
+              ><b id="extra"></b>
+            </div>
             <div>最高連擊<b id="chain"></b></div>
           </div>
           <p>最高分　<span id="high"></span></p>
+          <button id="nextLevel" class="primary firstOnly">前往第二關</button>
           <button id="again" class="primary">再玩一局</button>
           <button class="back">回首頁</button>
         </div>

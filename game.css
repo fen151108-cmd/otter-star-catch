@@ -547,3 +547,135 @@ h1 span:last-child {
     font-size: 3.5cqh;
   }
 }
+
+#lake[data-level='2'] {
+  background-image: url(assets/night.webp);
+}
+#lake[data-level='1'] .secondOnly,
+#lake[data-level='2'] .firstOnly {
+  display: none;
+}
+#lake[data-screen='intro'] #record {
+  display: flex;
+}
+#intro {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+#intro h1 span:nth-child(n + 3) {
+  color: #90ffef;
+  text-shadow: 0 0.7cqw #439ed6;
+}
+#second,
+#intro .back {
+  pointer-events: auto;
+  position: absolute;
+  bottom: max(1cqh, env(safe-area-inset-bottom));
+  min-height: 44px;
+  width: 84%;
+  font-size: min(4.4cqw, 3cqh);
+  color: #d5fcff;
+  text-shadow:
+    0 2px 4px #001431,
+    0 0 12px #031938;
+}
+.dock {
+  bottom: max(10cqh, calc(env(safe-area-inset-bottom) + 58px));
+  gap: 2cqh;
+}
+#home #hero {
+  bottom: 30%;
+  width: min(70cqw, 34cqh);
+}
+#intro .guide {
+  line-height: 1.55;
+  background: radial-gradient(ellipse, #091c4fab, transparent 74%);
+}
+#lake[data-level='2'] .panel {
+  background: linear-gradient(#3a3568fa, #171d45fa);
+  border-color: #a3a3ea;
+}
+#end .panel {
+  gap: 1.9cqh;
+}
+#lake[data-level='1'] #again {
+  background: none;
+  color: #fff4c0;
+  font-size: min(4.6cqw, 3.3cqh);
+  width: 50%;
+  height: max(40px, 6cqh);
+  align-self: end;
+  justify-self: start;
+  box-shadow: none;
+  border: none;
+  text-shadow: none;
+  grid-area: 6/1;
+  letter-spacing: 0;
+}
+#lake[data-level='1'] #again::before {
+  display: none;
+}
+#lake[data-level='1'] #end .back {
+  width: 50%;
+  height: max(40px, 6cqh);
+  justify-self: end;
+  grid-area: 6/1;
+}
+#story {
+  color: #affffc;
+  font-size: min(4cqw, 2.8cqh);
+}
+#friend:not([hidden]) {
+  width: min(45cqw, 22cqh);
+  animation: bob 3s ease-in-out infinite;
+}
+#lake[data-level='2'] .panel h2 {
+  font-size: min(6.7cqw, 4.5cqh);
+}
+#lake[data-level='2'] #swipe {
+  color: #d3fff9;
+}
+@media (max-height: 680px) {
+  #home #hero {
+    width: 30cqh;
+    bottom: 33%;
+  }
+  .dock {
+    gap: 1.4cqh;
+  }
+  .guide {
+    font-size: min(4.6cqw, 3.15cqh);
+  }
+  #end .panel {
+    gap: 1.3cqh;
+  }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .dock {
+    bottom: 14cqh;
+  }
+  #second,
+  #intro .back {
+    min-height: 36px;
+    bottom: 0;
+  }
+  #home #hero {
+    width: 28cqh;
+    bottom: 33%;
+  }
+  #intro .guide span {
+    display: block;
+  }
+  #intro .guide {
+    line-height: 1.15;
+  }
+  #friend:not([hidden]) {
+    width: 16cqh;
+  }
+  #end .panel {
+    gap: 1cqh;
+    padding-top: 3.5cqh;
+  }
+}
