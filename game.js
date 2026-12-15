@@ -58,15 +58,33 @@ let height, playerSize, catchLine;
 let screen = 'home';
 
 let sound = true;
+let musicOn = true;
+const soundtrack = new Audio();
+soundtrack.preload = 'auto';
 let audio;
 let game;
 let pointer = null;
+let swipeY = 0;
+const airTime = 0.66;
+const jumpInterval = 0.9;
+const logLimit = 5;
+function leap() {
+  if (screen !== 'playing' || level !== 3 || game.elapsed - game.jumpAt < jumpInterval) return;
+  game.jumpAt = game.elapsed;
+  notes([494, 740, 988], 0.13);
+}
+function lift() {
+  const t = (game.elapsed - game.jumpAt) / airTime;
+  return t >= 0 && t < 1 ? 4 * t * (1 - t) * Math.min(115, height * 0.155) : 0;
+}
 const keys = new Set();
 
 try {
   records.forEach((key, i) => (best[i] = Math.max(0, Number(localStorage.getItem(key)) || 0)));
   clearedLake = localStorage.getItem(secondClearKey) === 'yes';
   sound = localStorage.getItem('otter.lake.sound') !== 'off';
+  const savedMusic = localStorage.getItem('otter.lake.music');
+  musicOn = savedMusic === null ? sound : savedMusic === 'on';
 } catch {
   /* Private browsers may block storage. */
 }
@@ -83,6 +101,34 @@ function resize() {
 }
 new ResizeObserver(resize).observe(lake);
 resize();
+
+// Each arrangement lasts one round. Only start playback from a user gesture.
+function musicLabel() {
+  byId('music').setAttribute('aria-pressed', String(musicOn));
+  byId('music').setAttribute('aria-label', musicOn ? '關閉背景音樂' : '開啟背景音樂');
+}
+function syncMusic() {
+  if (screen !== 'playing' || !musicOn) {
+    soundtrack.pause();
+    return;
+  }
+  if (soundtrack.readyState && Math.abs(soundtrack.currentTime - game.elapsed) > 0.15)
+    soundtrack.currentTime = game.elapsed;
+  soundtrack.play().catch((error) => {
+    if (error.name === 'AbortError' || screen !== 'playing' || !musicOn) return;
+    musicOn = false;
+    musicLabel();
+  });
+}
+musicLabel();
+byId('music').onclick = () => {
+  musicOn = !musicOn;
+  musicLabel();
+  try {
+    localStorage.setItem('otter.lake.music', musicOn ? 'on' : 'off');
+  } catch {}
+  syncMusic();
+};
 
 function soundLabel() {
   byId('audio').setAttribute('aria-pressed', String(sound));
@@ -135,12 +181,15 @@ function show(next) {
     level = Math.min(requested, unlockedLevel());
     next = entrances[level - 1];
     lake.dataset.level = String(level);
+    const track = 'assets/otter-' + level + '.mp3';
+    if (soundtrack.getAttribute('src') !== track) soundtrack.src = track;
     byId('recordTitle').textContent = stageNames[level - 1] + '最高分';
     byId('best').textContent = best[level - 1];
     byId('second').disabled = unlockedLevel() < 2;
     byId('third').disabled = unlockedLevel() < 3;
   }
   screen = lake.dataset.screen = next;
+  syncMusic();
   if (next === 'intro') resetDemo();
   byId('rapids').hidden = next !== 'rapids';
   byId('intro').hidden = next !== 'intro';
@@ -153,6 +202,7 @@ function show(next) {
   keys.clear();
 }
 function start() {
+  if (soundtrack.readyState) soundtrack.currentTime = 0;
   unlock();
   notes([523, 659, 784]);
   game = {
@@ -162,6 +212,8 @@ function start() {
     rebounds: 0,
     relays: 0,
     collisions: 0,
+    logHits: 0,
+    jumpAt: -Infinity,
     hazards: [],
     revealAt: null,
     x: width / 2,
@@ -199,7 +251,8 @@ function finish() {
   const index = level - 1;
   const shortfall = Math.max(0, goals[index] - game.score);
   const missing = level === 2 ? Math.max(0, 3 - game.rebounds) : 0;
-  const won = !shortfall && !missing;
+  const crashed = game.logHits >= logLimit;
+  const won = !shortfall && !missing && !crashed;
   const advance = won && level < 3;
   best[index] = Math.max(best[index], game.score);
   if (won && level === 2) clearedLake = true;
@@ -221,12 +274,16 @@ function finish() {
     '三盞燈亮了，前往激流大峽谷！',
     '兩隻小水獺一起穿過了峽谷！',
   ];
-  byId('story').textContent = won ? messages[index] : gaps.join('，');
+  byId('story').textContent = crashed
+    ? '撞到 5 次漂流木，試試上滑跳過！'
+    : won
+      ? messages[index]
+      : gaps.join('，');
   byId('story').classList.toggle('shortfall', !won);
   byId('finalScore').textContent = game.score;
   byId('caught').textContent = game.caught;
   byId('chain').textContent = game.longest;
-  byId('extra').textContent = ['+' + game.extra, game.rebounds + ' 顆', game.collisions + ' 次'][
+  byId('extra').textContent = ['+' + game.extra, game.rebounds + ' 顆', game.logHits + ' 次'][
     index
   ];
   byId('relayResult').hidden = game.relays === 0;
@@ -278,16 +335,31 @@ lake.addEventListener('pointerdown', (event) => {
   if (screen === 'intro' && event.target.closest('#practice')) unlock();
   else if (screen !== 'playing') return;
   pointer = event.pointerId;
+  swipeY = event.clientY;
   lake.setPointerCapture(pointer);
   steer(event);
 });
 lake.addEventListener('pointermove', (event) => {
-  if (event.pointerId === pointer) steer(event);
+  if (event.pointerId !== pointer) return;
+  if (level === 3 && screen === 'playing') {
+    swipeY = Math.max(swipeY, event.clientY);
+    if (swipeY - event.clientY >= 28) {
+      leap();
+      swipeY = event.clientY;
+    }
+  }
+  steer(event);
 });
 lake.addEventListener('lostpointercapture', (event) => {
   if (event.pointerId === pointer) pointer = null;
 });
+byId('jump').onclick = leap;
 window.addEventListener('keydown', (event) => {
+  if (screen === 'playing' && level === 3 && ['ArrowUp', ' '].includes(event.key)) {
+    event.preventDefault();
+    if (!event.repeat) leap();
+    return;
+  }
   if (event.key === 'Escape' && !event.repeat) {
     if (screen === 'playing') pause();
     else if (screen === 'paused') resume();
@@ -332,10 +404,16 @@ function updateHud() {
     else if (game.rebounds < 3) hint = '彈跳星　' + game.rebounds + ' / 3';
     else hint = '愛心接力　' + game.relays + ' 次';
   } else if (level === 3) {
-    if (game.elapsed < 4) hint = '閃開漂流木　撞到扣 20 分';
-    else if (game.elapsed < 8) hint = '紅圈是預警，漩渦扣 30 分';
-    else if (game.elapsed >= 20) hint = '急流加速！小心兩側障礙';
-    else hint = '集滿 3 顆藍星，雙倍得分 5 秒';
+    const tally = game.logHits + ' / ' + logLimit;
+    if (byId('logHits').textContent !== tally) byId('logHits').textContent = tally;
+    byId('wood').classList.toggle('danger', game.logHits >= logLimit - 1);
+    const recovering = game.elapsed - game.jumpAt < jumpInterval;
+    if (byId('jump').disabled !== recovering) byId('jump').disabled = recovering;
+    if (game.logHits >= logLimit - 1) hint = '再撞一次就失敗！';
+    else if (game.elapsed < 4) hint = '上滑跳過漂流木';
+    else if (game.elapsed < 8) hint = '左右滑開漩渦';
+    else if (game.elapsed >= 20) hint = '急流加速！';
+    else hint = '撞木頭 5 次失敗';
   } else if (!game.moved && game.elapsed < 3) hint = '‹　左右滑動　›';
   else if (game.elapsed >= 3 && game.elapsed < 7) hint = '集滿 3 顆藍星，雙倍得分 5 秒';
   else if (game.elapsed >= 10 && game.elapsed < 14) hint = '二選一：金星衝分，藍星集月光';
@@ -467,6 +545,7 @@ function resolve(drop, item) {
   if (label || item)
     game.effects.push({
       x: item?.x ?? game.x,
+      rise: lift(),
       good: item && !hitCloud,
       blue: item?.kind === 'blue',
       relay: Boolean(drop.heart?.taken && item),
@@ -525,7 +604,10 @@ function step(dt) {
   game.bounce = Math.max(0, game.bounce - dt);
   game.shake = Math.max(0, game.shake - dt);
   if (game.elapsed >= game.next) spawn();
-  if (level === 3) advanceHazards(dt);
+  if (level === 3) {
+    advanceHazards(dt);
+    if (game.logHits >= logLimit) return;
+  }
   for (const drop of game.drops) {
     // The friend offers one optional detour per ring. A skipped heart never breaks a streak.
     if (drop.destination !== undefined && !drop.heart && game.rebounds >= 3 && !drop.resolved) {
@@ -536,7 +618,7 @@ function step(dt) {
       continue;
     }
     drop.progress += dt / drop.travel;
-    const distance = (drop.progress - 1) * (catchLine - dropStart());
+    const distance = (drop.progress - 1) * (catchLine - dropStart()) + lift();
     for (const item of drop.variants) {
       item.x = item.end - item.drift * Math.max(0, 1 - drop.progress);
       if (item.kind === 'cloud' && item.drift)
@@ -573,9 +655,10 @@ function advance(now) {
     const slice = Math.min(delta, 1 / 90);
     step(slice);
     delta -= slice;
+    if (game.logHits >= logLimit) break;
   }
   updateHud();
-  if (game.elapsed >= duration - 0.000001) finish();
+  if (game.logHits >= logLimit || game.elapsed >= duration - 0.000001) finish();
 }
 
 function oval(x, y, rx, ry, color) {
@@ -719,7 +802,24 @@ function draw(time) {
       time,
     );
   }
-  const jump = 11 * Math.sin((game.bounce / 0.26) * Math.PI);
+  const altitude = lift();
+  const jump = altitude + 11 * Math.sin((game.bounce / 0.26) * Math.PI);
+  if (altitude > 0) {
+    const surface = height * 0.91 - playerSize * 0.06;
+    const t = (game.elapsed - game.jumpAt) / airTime;
+    ctx.save();
+    oval(game.x, surface, playerSize * 0.35, 6, '#02213c88');
+    ctx.strokeStyle = '#98fffaac';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.ellipse(game.x, surface, playerSize * (0.29 + t * 0.18), 7, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    for (let i = 0; i < 8; i++) {
+      const dx = (i % 2 ? 1 : -1) * (13 + t * (26 + i * 4));
+      oval(game.x + dx, surface - altitude * (0.18 + (i % 4) * 0.1), 2, 3, '#b1fffa');
+    }
+    ctx.restore();
+  }
   const lean = clamp((game.target - game.x) * 0.003, -0.16, 0.16);
   const y = height * 0.91 - playerSize * 0.5 + Math.sin(time * 3) * 2 - jump;
   ctx.save();
@@ -767,6 +867,8 @@ function draw(time) {
   }
   for (const effect of game.effects) {
     const t = effect.age / 0.65;
+    ctx.save();
+    ctx.translate(0, -(effect.rise || 0));
     ctx.globalAlpha = Math.min(1, 2 - t * 2);
     const color = effect.penalty
       ? '#ff9e84'
@@ -794,6 +896,7 @@ function draw(time) {
       ctx.strokeText('接力 +30', x, catchLine - 61 - 55 * t);
       ctx.fillText('接力 +30', x, catchLine - 61 - 55 * t);
     }
+    ctx.restore();
     ctx.globalAlpha = 1;
   }
 }
@@ -1083,14 +1186,20 @@ function advanceHazards(dt) {
     const log = hazard.type === 'log';
     const active = log ? Math.abs(hazard.age) < 0.12 : hazard.age >= -0.08 && hazard.age < 0.19;
     if (hazard.hit || !active || Math.abs(game.x - hazard.x) > (log ? 55 : 42)) continue;
+    if (log && (hazard.cleared || game.elapsed - game.jumpAt < airTime - 0.05)) {
+      hazard.cleared = true;
+      continue;
+    }
     hazard.hit = true;
     const loss = Math.min(game.score, log ? 20 : 30);
     game.score -= loss;
     game.combo = 0;
     game.collisions++;
+    if (log) game.logHits++;
     game.shake = 0.34;
     notes(log ? [196, 131] : [294, 196, 110], 0.19);
     game.effects.push({ x: hazard.x, age: 0, penalty: true, label: loss ? '−' + loss : '小心！' });
+    if (game.logHits >= logLimit) break;
   }
   game.hazards = game.hazards.filter((h) => h.age < 0.4);
 }

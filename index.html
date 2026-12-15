@@ -9,11 +9,11 @@
       content="每關 30 秒，和小水獺一起接星星、點亮湖燈，最後穿越激流大峽谷！"
     />
     <title>水獺撈星星｜三關大冒險</title>
-    <link rel="preload" href="assets/round.ttf?v=4" as="font" type="font/ttf" crossorigin />
+    <link rel="preload" href="assets/round.ttf?v=5" as="font" type="font/ttf" crossorigin />
     <link rel="preload" href="assets/night.webp" as="image" />
     <link rel="icon" type="image/webp" href="assets/otter.webp" />
-    <link rel="stylesheet" href="game.css?v=rapids" />
-    <script src="game.js?v=500-450" defer></script>
+    <link rel="stylesheet" href="game.css?v=hopbeat" />
+    <script src="game.js?v=hopbeat" defer></script>
   </head>
   <body>
     <main id="lake" data-screen="home" data-level="1" aria-label="水獺撈星星">
@@ -22,6 +22,21 @@
         <span class="crown" aria-hidden="true"></span><span id="recordTitle">第一關最高分</span>
         <b id="best">0</b>
       </div>
+      <button id="music" class="glass icon" aria-label="關閉背景音樂" aria-pressed="true">
+        <svg viewBox="0 0 26 26" aria-hidden="true" width="25" height="25" fill="currentColor">
+          <path
+            d="M9 5 23 2v16c0 4.6-8.5 5.8-8.5 1.4 0-2.5 3.4-4.2 6-3.7V8.1l-9 2v10c0 4.6-8.5 5.8-8.5 1.4 0-2.5 3.4-4.2 6-3.7Z"
+          />
+          <path
+            class="mute"
+            d="m3 3 20 20"
+            fill="none"
+            stroke="#ffb49f"
+            stroke-width="3"
+            stroke-linecap="round"
+          />
+        </svg>
+      </button>
       <button id="audio" class="glass icon" aria-label="關閉音效" aria-pressed="true">
         <span></span>
       </button>
@@ -69,9 +84,7 @@
         </h1>
         <p class="subtitle">第三關・30 秒挑戰</p>
         <div class="dock">
-          <p class="guide">
-            閃開漂流木和漩渦，挑戰 360 分<span>撞木頭扣 20 分，碰漩渦扣 30 分</span>
-          </p>
+          <p class="guide">上滑跳過漂流木，左右閃漩渦<span>目標 360 分，撞木頭 5 次就失敗</span></p>
           <button id="beginRiver" class="primary">開始第三關</button>
         </div>
         <button class="back">回首頁</button>
@@ -93,6 +106,10 @@
           <div id="bonus"></div>
           <div id="streak"></div>
         </div>
+        <div class="thirdOnly" id="wood">撞木頭 <b id="logHits">0 / 5</b></div>
+        <button id="jump" class="thirdOnly" aria-label="跳躍">
+          <i aria-hidden="true"></i>跳躍
+        </button>
         <div id="swipe">‹　左右滑動　›</div>
       </section>
       <section id="rest" class="overlay" hidden>
@@ -107,8 +124,8 @@
             點亮 3 盞燈後，試試愛心接力<br />先接愛心，再接彈跳星，另加 30 分
           </p>
           <p class="rules thirdOnly">
-            30 秒內拿到 360 分就能通關<br />閃開漂流木，避開冒出的漩渦<br />碰到障礙會中斷連擊並扣分<br />集滿
-            3 顆藍星，雙倍得分 5 秒
+            30 秒挑戰 360 分，撞木頭 5 次就失敗<br />往上滑或按「跳躍」跳過漂流木<br />撞木頭扣 20
+            分，碰漩渦扣 30 分<br />漩渦只能往左右閃開
           </p>
           <button id="resume" class="primary">繼續玩</button>
           <button class="back">回首頁</button>
@@ -126,7 +143,7 @@
             <div>接住星星<b id="caught"></b></div>
             <div>
               <span class="firstOnly">雙倍加分</span><span class="secondOnly">彈跳星</span
-              ><span class="thirdOnly">撞到障礙</span><b id="extra"></b>
+              ><span class="thirdOnly">撞漂流木</span><b id="extra"></b>
             </div>
             <div>最高連擊<b id="chain"></b></div>
           </div>

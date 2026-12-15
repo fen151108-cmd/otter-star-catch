@@ -1,6 +1,6 @@
 @font-face {
   font-family: Round;
-  src: url(assets/round.ttf?v=4) format('truetype');
+  src: url(assets/round.ttf?v=5) format('truetype');
   font-weight: 900;
   font-display: swap;
 }
@@ -899,4 +899,99 @@ h1 span:last-child {
 }
 #lake[data-level='3'] #rapids .guide span {
   display: block;
+}
+
+#lake[data-level='3'] #swipe,
+#wood,
+#jump {
+  position: absolute;
+  bottom: max(var(--foot), 1.6cqh);
+  height: clamp(38px, 5.7cqh, 50px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+#lake[data-level='3'] #swipe {
+  left: 27%;
+  width: 46%;
+  font-size: 3.9cqw;
+  color: #e0fffa;
+}
+#wood {
+  left: 3.5cqw;
+  width: 22cqw;
+  flex-direction: column;
+  border: 1px solid #9fd7ec99;
+  color: #d5f6ff;
+  background: #03263cda;
+  border-radius: 3cqw;
+  font-size: min(3.35cqw, 2.15cqh);
+  line-height: 1.1;
+}
+#wood b {
+  color: #ffdf82;
+  font-size: min(4.8cqw, 3cqh);
+}
+#wood.danger {
+  border-color: #ffb697;
+  background: #882a30;
+}
+#wood.danger b {
+  color: #fff7cc;
+}
+#jump {
+  pointer-events: auto;
+  right: 3.5cqw;
+  width: 23cqw;
+  border-radius: 99px;
+  background: linear-gradient(#fff09a, #ffc345);
+  border: 2px solid #fff4ba;
+  color: #532908;
+  box-shadow:
+    0 4px #ac541a,
+    0 6px 14px #0316329c;
+  font-size: 4.6cqw;
+  gap: 2.2cqw;
+}
+#jump i {
+  width: 2.5cqw;
+  height: 2.5cqw;
+  border-left: 3px solid;
+  border-top: 3px solid;
+  transform: translateY(15%) rotate(45deg);
+}
+#jump:disabled {
+  background: #246170;
+  box-shadow: 0 3px #103844;
+  border-color: #95dcea;
+  color: #bef5ff;
+}
+@media (max-height: 540px) {
+  #lake[data-level='3'] #swipe,
+  #wood,
+  #jump {
+    bottom: 5px;
+    height: 33px;
+  }
+}
+
+#music {
+  position: absolute;
+  top: var(--top);
+  right: calc(7cqw + clamp(44px, 10cqw, 58px));
+  color: #ffe480;
+}
+#music[aria-pressed='true'] .mute {
+  display: none;
+}
+#music[aria-pressed='false'] {
+  color: #c4d7e7;
+}
+@media (max-height: 520px) {
+  #music {
+    right: calc(7cqw + 38px);
+  }
+  #lake[data-screen='playing'] #music {
+    top: 8px;
+  }
 }
