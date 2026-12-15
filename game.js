@@ -13,8 +13,13 @@ const phases = [
   { start: 10, interval: 0.67, travel: 1.65, clouds: [2, 7, 12], pairs: [0, 5, 10, 14] },
   { start: 20, interval: 0.42, travel: 1.32, clouds: [2, 7, 13, 17], pairs: [4, 10, 15, 19] },
 ];
-const records = ['otter.lake.best', 'otter.lake.rebound.best'];
-const best = [0, 0];
+const records = ['otter.lake.best', 'otter.lake.rebound.best', 'otter.lake.rapids.best'];
+const goals = [180, 260, 360];
+const stageNames = ['第一關', '第二關', '第三關'];
+const entrances = ['home', 'intro', 'rapids'];
+const secondClearKey = 'otter.lake.rebound.cleared';
+let clearedLake = false;
+const best = [0, 0, 0];
 const friend = byId('friend');
 const relayPoints = 30;
 // A bounce needs a clear landing window before the next catch.
@@ -59,6 +64,7 @@ const keys = new Set();
 
 try {
   records.forEach((key, i) => (best[i] = Math.max(0, Number(localStorage.getItem(key)) || 0)));
+  clearedLake = localStorage.getItem(secondClearKey) === 'yes';
   sound = localStorage.getItem('otter.lake.sound') !== 'off';
 } catch {
   /* Private browsers may block storage. */
@@ -116,15 +122,26 @@ byId('audio').onclick = () => {
   notes([659, 880]);
 };
 
+function unlockedLevel() {
+  if (best[0] < goals[0]) return 1;
+  // Older scores did not record whether three lanterns were lit in that round.
+  return clearedLake ? 3 : 2;
+}
+
 function show(next) {
+  const requested = entrances.indexOf(next) + 1;
+  if (requested) {
+    level = Math.min(requested, unlockedLevel());
+    next = entrances[level - 1];
+    lake.dataset.level = String(level);
+    byId('recordTitle').textContent = stageNames[level - 1] + '最高分';
+    byId('best').textContent = best[level - 1];
+    byId('second').disabled = unlockedLevel() < 2;
+    byId('third').disabled = unlockedLevel() < 3;
+  }
   screen = lake.dataset.screen = next;
   if (next === 'intro') resetDemo();
-  if (next === 'home' || next === 'intro') {
-    level = next === 'home' ? 1 : 2;
-    lake.dataset.level = String(level);
-    byId('recordTitle').textContent = level === 1 ? '第一關最高分' : '第二關最高分';
-    byId('best').textContent = best[level - 1];
-  }
+  byId('rapids').hidden = next !== 'rapids';
   byId('intro').hidden = next !== 'intro';
   if (next !== 'playing') lake.classList.remove('boost');
   byId('home').hidden = next !== 'home';
@@ -143,6 +160,8 @@ function start() {
     next: 0,
     rebounds: 0,
     relays: 0,
+    collisions: 0,
+    hazards: [],
     revealAt: null,
     x: width / 2,
     target: width / 2,
@@ -177,38 +196,62 @@ function resume() {
 }
 function finish() {
   const index = level - 1;
-  const record = game.score > best[index];
+  const shortfall = Math.max(0, goals[index] - game.score);
+  const missing = level === 2 ? Math.max(0, 3 - game.rebounds) : 0;
+  const won = !shortfall && !missing;
+  const advance = won && level < 3;
   best[index] = Math.max(best[index], game.score);
+  if (won && level === 2) clearedLake = true;
   try {
     localStorage.setItem(records[index], String(best[index]));
+    if (clearedLake) localStorage.setItem(secondClearKey, 'yes');
   } catch {}
   byId('best').textContent = byId('high').textContent = best[index];
-  byId('verdict').textContent = record ? '新紀錄！' : '本局得分';
+  byId('verdict').textContent = won
+    ? level === 3
+      ? '三關全破！'
+      : stageNames[index] + '過關！'
+    : stageNames[index] + '未過關';
+  const gaps = [];
+  if (shortfall) gaps.push('差 ' + shortfall + ' 分');
+  if (missing) gaps.push('少 ' + missing + ' 顆彈跳星');
+  const messages = [
+    '月光跳跳湖已解鎖',
+    '三盞燈亮了，前往激流大峽谷！',
+    '兩隻小水獺一起穿過了峽谷！',
+  ];
+  byId('story').textContent = won ? messages[index] : gaps.join('，');
+  byId('story').classList.toggle('shortfall', !won);
   byId('finalScore').textContent = game.score;
   byId('caught').textContent = game.caught;
   byId('chain').textContent = game.longest;
-  const won = level === 2 && game.rebounds >= 3;
+  byId('extra').textContent = ['+' + game.extra, game.rebounds + ' 顆', game.collisions + ' 次'][
+    index
+  ];
   byId('relayResult').hidden = game.relays === 0;
   byId('relayResult').textContent =
     '愛心接力 ' + game.relays + ' 次　+' + game.relays * relayPoints + ' 分';
-  friend.hidden = !won;
-  byId('portrait').hidden = won;
-  byId('extra').textContent = level === 2 ? game.rebounds + ' 顆' : '+' + game.extra;
-  if (level === 2) {
-    byId('verdict').textContent = won ? '三盞燈都亮了！' : '亮了 ' + game.rebounds + ' 盞燈';
-    byId('story').textContent = won
-      ? '「你來啦！我一直在等你。」'
-      : '這局還差 ' + (3 - game.rebounds) + ' 顆彈跳星';
-  }
+  friend.hidden = !won || level === 1;
+  byId('portrait').hidden = won && level === 2;
+  byId('end').classList.toggle('canAdvance', advance);
+  byId('end').classList.toggle('champion', won && level === 3);
+  byId('nextLevel').hidden = !advance;
+  byId('nextLevel').textContent = level === 1 ? '前往第二關' : '前往第三關';
   show('end');
-  notes(record ? [523, 659, 784, 1047, 1319] : [784, 659, 523], 0.28);
+  notes(won ? [523, 659, 784, 1047, 1319] : [784, 659, 523], 0.28);
 }
-byId('start').onclick = byId('again').onclick = byId('beginLake').onclick = start;
-byId('second').onclick = byId('nextLevel').onclick = () => {
-  unlock();
-  show('intro');
+byId('start').onclick =
+  byId('again').onclick =
+  byId('beginLake').onclick =
+  byId('beginRiver').onclick =
+    start;
+byId('second').onclick = () => show('intro');
+byId('third').onclick = () => show('rapids');
+byId('nextLevel').onclick = () => {
+  if (screen === 'end' && !byId('nextLevel').hidden) show(entrances[level]);
 };
-if (new URLSearchParams(location.search).get('level') === '2') show('intro');
+const requestedLevel = Number(new URLSearchParams(location.search).get('level'));
+show(entrances[requestedLevel - 1] || 'home');
 byId('pause').onclick = pause;
 byId('resume').onclick = resume;
 document.querySelectorAll('.back').forEach((button) => (button.onclick = () => show('home')));
@@ -259,6 +302,10 @@ window.addEventListener('blur', () => keys.clear());
 function updateHud() {
   const remaining = Math.max(0, duration - game.elapsed);
   if (byId('score').textContent !== String(game.score)) byId('score').textContent = game.score;
+  const goal = goals[level - 1];
+  const goalLabel = '/ ' + goal;
+  if (byId('goal').textContent !== goalLabel) byId('goal').textContent = goalLabel;
+  byId('goal').classList.toggle('met', game.score >= goal);
   const seconds = Math.ceil(remaining);
   if (byId('seconds').textContent !== String(seconds)) byId('seconds').textContent = seconds;
   byId('timeBar').style.transform = 'scaleX(' + remaining / duration + ')';
@@ -283,6 +330,11 @@ function updateHud() {
     else if (boost) hint = '月光下接彈跳星，得 4 倍分';
     else if (game.rebounds < 3) hint = '彈跳星　' + game.rebounds + ' / 3';
     else hint = '愛心接力　' + game.relays + ' 次';
+  } else if (level === 3) {
+    if (game.elapsed < 4) hint = '閃開漂流木　撞到扣 20 分';
+    else if (game.elapsed < 8) hint = '紅圈是預警，漩渦扣 30 分';
+    else if (game.elapsed >= 20) hint = '急流加速！小心兩側障礙';
+    else hint = '集滿 3 顆藍星，雙倍得分 5 秒';
   } else if (!game.moved && game.elapsed < 3) hint = '‹　左右滑動　›';
   else if (game.elapsed >= 3 && game.elapsed < 7) hint = '集滿 3 顆藍星，雙倍得分 5 秒';
   else if (game.elapsed >= 10 && game.elapsed < 14) hint = '二選一：金星衝分，藍星集月光';
@@ -316,6 +368,7 @@ function spawnLakeWave() {
 // One drop is one scoring decision, even when two stars share it.
 function spawn() {
   if (level === 2) return spawnLakeWave();
+  if (level === 3) return spawnRapids();
   const phase = phases[game.phase];
   const index = game.count;
   if (game.next + phase.travel > duration) {
@@ -471,6 +524,7 @@ function step(dt) {
   game.bounce = Math.max(0, game.bounce - dt);
   game.shake = Math.max(0, game.shake - dt);
   if (game.elapsed >= game.next) spawn();
+  if (level === 3) advanceHazards(dt);
   for (const drop of game.drops) {
     // The friend offers one optional detour per ring. A skipped heart never breaks a streak.
     if (drop.destination !== undefined && !drop.heart && game.rebounds >= 3 && !drop.resolved) {
@@ -650,8 +704,10 @@ function draw(time) {
     drawDemo(time);
     return;
   }
+  if (screen === 'rapids') return drawRiverIntro(time);
   if (screen === 'end') return;
   if (level === 2) drawShore(time);
+  if (level === 3) drawHazards();
   for (const drop of game.drops) {
     if (drop.destination === undefined || drop.resolved) continue;
     drawTrail(
@@ -711,7 +767,13 @@ function draw(time) {
   for (const effect of game.effects) {
     const t = effect.age / 0.65;
     ctx.globalAlpha = Math.min(1, 2 - t * 2);
-    const color = effect.blue ? '#9afaff' : effect.good ? '#ffeb7c' : '#cbeaff';
+    const color = effect.penalty
+      ? '#ff9e84'
+      : effect.blue
+        ? '#9afaff'
+        : effect.good
+          ? '#ffeb7c'
+          : '#cbeaff';
     for (let i = 0; i < 8; i++) {
       const angle = (i * Math.PI) / 4;
       const r = 15 + 52 * t;
@@ -978,4 +1040,176 @@ function drawShore(time) {
     sparkle(278, y + 8, 6 + 2 * Math.sin(time * 4), '#fff6a1');
   }
   ctx.restore();
+}
+
+// Each obstacle reaches the otter beside a star, never in its lane.
+function spawnRapids() {
+  const pace = game.next / duration;
+  const travel = 1.64 - pace * 0.55;
+  if (game.next + travel > duration - 0.08) {
+    game.next = Infinity;
+    return;
+  }
+  const lane =
+    game.count === 0
+      ? 2
+      : chooseLane((n) => n !== game.lastLane && Math.abs(n - game.lastLane) <= 3);
+  const end = 43 + 76 * lane;
+  const drift = (lane < 2 ? -1 : 1) * (35 + 55 * pace);
+  const kind = game.count % 5 === 2 ? 'blue' : 'gold';
+  game.drops.push({
+    variants: [{ kind, end, x: end - drift, drift }],
+    travel,
+    progress: 0,
+    resolved: false,
+  });
+  const available = [0, 1, 2, 3, 4].filter((n) => n !== lane);
+  function obstacle(type) {
+    const [spot] = available.splice(Math.floor(Math.random() * available.length), 1);
+    game.hazards.push({ type, x: 43 + spot * 76, age: -travel, hit: false });
+  }
+  if (game.count % 3 === 1) obstacle('log');
+  if (game.count % 3 === 2 && game.count >= 5) obstacle('vortex');
+  if (game.next >= 20 && game.count % 4 === 1) obstacle('log');
+  game.lastLane = lane;
+  game.count++;
+  game.next += 0.76 - 0.32 * pace;
+}
+
+function advanceHazards(dt) {
+  for (const hazard of game.hazards) {
+    hazard.age += dt;
+    const log = hazard.type === 'log';
+    const active = log ? Math.abs(hazard.age) < 0.12 : hazard.age >= -0.08 && hazard.age < 0.19;
+    if (hazard.hit || !active || Math.abs(game.x - hazard.x) > (log ? 55 : 42)) continue;
+    hazard.hit = true;
+    const loss = Math.min(game.score, log ? 20 : 30);
+    game.score -= loss;
+    game.combo = 0;
+    game.collisions++;
+    game.shake = 0.34;
+    notes(log ? [196, 131] : [294, 196, 110], 0.19);
+    game.effects.push({ x: hazard.x, age: 0, penalty: true, label: loss ? '−' + loss : '小心！' });
+  }
+  game.hazards = game.hazards.filter((h) => h.age < 0.4);
+}
+
+function driftwood(x, y, scale, angle) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+  oval(0, 9, 44, 9, '#063145a6');
+  for (const side of [-1, 1]) {
+    oval(36 * side, 9, 11, 3, '#a6f5ff');
+    oval(43 * side, 4, 4, 2, '#fff');
+  }
+  ctx.rotate(angle);
+  ctx.lineCap = 'round';
+  ctx.lineWidth = 9;
+  ctx.strokeStyle = '#50271b';
+  ctx.beginPath();
+  ctx.moveTo(-9, -5);
+  ctx.lineTo(-15, -20);
+  ctx.stroke();
+  ctx.strokeStyle = '#bb713c';
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  const bark = ctx.createLinearGradient(0, -14, 0, 14);
+  bark.addColorStop(0, '#ffbd61');
+  bark.addColorStop(0.34, '#be632e');
+  bark.addColorStop(1, '#65321e');
+  ctx.fillStyle = bark;
+  ctx.strokeStyle = '#47251e';
+  ctx.lineWidth = 2.8;
+  ctx.beginPath();
+  ctx.roundRect(-35, -13, 67, 26, 8);
+  ctx.fill();
+  ctx.stroke();
+  for (const [left, top, length] of [
+    [-28, -6, 14],
+    [-9, -3, 22],
+    [-24, 4, 24],
+    [7, 7, 9],
+  ]) {
+    ctx.beginPath();
+    ctx.moveTo(left, top);
+    ctx.lineTo(left + length, top - 1);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#74371e';
+    ctx.stroke();
+  }
+  oval(28, 0, 10, 14, '#4a2518');
+  oval(28, 0, 8, 12, '#ffd181');
+  oval(28, 0, 5, 8, '#a95b2b');
+  oval(28, 0, 3, 5, '#f6b264');
+  ctx.restore();
+}
+function whirlpool(x, y, time, scale) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale * 0.62);
+  oval(0, 0, 40, 40, '#181139');
+  ctx.rotate(-time * 5);
+  ctx.lineCap = 'round';
+  for (let arm = 0; arm < 4; arm++) {
+    ctx.rotate(Math.PI / 2);
+    ctx.strokeStyle = arm % 2 ? '#a588ff' : '#ffe0ff';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(-44, 0);
+    ctx.bezierCurveTo(-25, -45, 26, -26, 7, -3);
+    ctx.stroke();
+  }
+  oval(0, 0, 9, 9, '#110e29');
+  ctx.restore();
+}
+function drawHazards() {
+  const surface = catchLine + playerSize * 0.44;
+  for (const { type, x, age, hit } of game.hazards) {
+    if (hit) continue;
+    ctx.save();
+    if (type === 'log') {
+      const t = 1 + age / 1.1;
+      if (t >= 0) {
+        ctx.globalAlpha = clamp(t * 6, 0, 1);
+        const y = height * 0.47 + (surface - height * 0.47) * t;
+        driftwood(
+          x + (195 - x) * 0.6 * Math.max(0, 1 - t),
+          y,
+          0.42 + 0.58 * t,
+          0.2 * Math.sin(t * 6 + x),
+        );
+      }
+    } else if (age >= -0.94) {
+      if (age < -0.08) {
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = '#ffad93';
+        ctx.fillStyle = '#bf203a66';
+        ctx.beginPath();
+        ctx.ellipse(x, surface, 39, 18, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fff3c0';
+        ctx.textAlign = 'center';
+        ctx.font = '900 25px Round,sans-serif';
+        ctx.fillText('!', x, surface + 8);
+      } else {
+        ctx.globalAlpha = clamp((0.4 - age) / 0.21, 0, 1);
+        whirlpool(x, surface, game.elapsed, 1);
+      }
+    }
+    ctx.restore();
+  }
+}
+function drawRiverIntro(time) {
+  const size = Math.min(height * 0.25, 160);
+  const surface = height * 0.594;
+  const bob = Math.sin(time * 3);
+  const x = 195 + 14 * Math.sin(time * 1.5);
+  driftwood(61, surface - 24 + bob * 5, 0.98, 0.24 + 0.1 * bob);
+  whirlpool(321, surface + 5, time, 1.07);
+  if (otter.naturalWidth)
+    ctx.drawImage(otter, x - size / 2, surface - size * 0.81 + bob * 4, size, size);
+  star(115, height * 0.365 + 4 * bob, 22, -0.22);
+  star(273, height * 0.399 - 5 * bob, 17, 0.2, true);
 }
