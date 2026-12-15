@@ -14,10 +14,11 @@ const phases = [
   { start: 20, interval: 0.42, travel: 1.32, clouds: [2, 7, 13, 17], pairs: [4, 10, 15, 19] },
 ];
 const records = ['otter.lake.best', 'otter.lake.rebound.best', 'otter.lake.rapids.best'];
-const goals = [180, 260, 360];
+const goals = [500, 450, 360];
 const stageNames = ['第一關', '第二關', '第三關'];
 const entrances = ['home', 'intro', 'rapids'];
-const secondClearKey = 'otter.lake.rebound.cleared';
+// Legacy clears at 260 do not prove a 450-point round with three rebounds.
+const secondClearKey = 'otter.lake.rebound.cleared.' + goals[1];
 let clearedLake = false;
 const best = [0, 0, 0];
 const friend = byId('friend');
