@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#071938" />
+    <meta
+      name="description"
+      content="左右滑動，和小水獺一起接星星、躲雨雲。30 秒內，你能撈到幾分？"
+    />
+    <title>水獺撈星星｜30 秒湖畔挑戰</title>
+    <link rel="preload" href="assets/round.ttf" as="font" type="font/ttf" crossorigin />
+    <link rel="icon" type="image/webp" href="assets/otter.webp" />
+    <link rel="stylesheet" href="game.css" />
+    <script src="game.js" defer></script>
+  </head>
+  <body>
+    <main id="lake" data-screen="home" aria-label="水獺撈星星">
+      <canvas id="water" aria-hidden="true"></canvas>
+      <div id="record" class="glass">
+        <span class="crown" aria-hidden="true"></span>最高分 <b id="best">0</b>
+      </div>
+      <button id="audio" class="glass icon" aria-label="關閉音效" aria-pressed="true">
+        <span></span>
+      </button>
+      <section id="home">
+        <h1 aria-label="水獺撈星星">
+          <span>水</span><span>獺</span><span>撈</span><span>星</span><span>星</span>
+        </h1>
+        <p class="subtitle">30 秒挑戰</p>
+        <img
+          id="hero"
+          src="assets/otter.webp"
+          alt="繫著紅領巾的小水獺伸手接星星"
+          draggable="false"
+        />
+        <div class="dock">
+          <p class="guide">左右滑動，接星星、躲雨雲</p>
+          <button id="start" class="primary">開始遊戲</button>
+        </div>
+      </section>
+      <section id="hud" hidden>
+        <div class="stats">
+          <div class="points"><span class="starIcon"></span><b id="score">0</b></div>
+          <div class="clock"><span id="seconds">30</span> 秒</div>
+          <button id="pause" class="glass icon" aria-label="暫停遊戲"></button>
+        </div>
+        <div class="bar"><div id="timeBar"></div></div>
+        <div id="streak"></div>
+        <div id="swipe">‹　左右滑動　›</div>
+      </section>
+      <section id="rest" class="overlay" hidden>
+        <div class="panel">
+          <h2>遊戲暫停</h2>
+          <button id="resume" class="primary">繼續玩</button>
+          <button class="back">回首頁</button>
+        </div>
+      </section>
+      <section id="end" class="overlay" hidden aria-live="polite">
+        <div class="panel">
+          <img src="assets/otter.webp" alt="" draggable="false" />
+          <h2 id="verdict">本局得分</h2>
+          <div class="total"><b id="finalScore">0</b> 分</div>
+          <div class="details">
+            <div>接住星星<b id="caught"></b></div>
+            <div>最高連擊<b id="chain"></b></div>
+          </div>
+          <p>最高分　<span id="high"></span></p>
+          <button id="again" class="primary">再玩一局</button>
+          <button class="back">回首頁</button>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>
